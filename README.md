@@ -1,20 +1,18 @@
-# Statistical Computing and Data Analysis Portfolio (CGS698C)
+# CGS698C Course Project
 
-This repository showcases my analytical coursework and projects for the CGS698C course. It highlights practical applications of statistical methods, probability modeling, and empirical data analysis to solve complex problems and extract meaningful insights.
+This repository contains the coursework and solutions for CGS698C. The project focuses on computational cognitive science, statistical modeling, and empirical data analysis using R and R Markdown.
 
-## Key Competencies Demonstrated
-- **Statistical Analysis & Probability Modeling:** Implementing statistical distributions (e.g., Poisson), formulating generative processes, and calculating probabilities for data-driven decision-making.
-- **Data Processing & Manipulation:** Ingesting, cleaning, and transforming raw datasets to prepare them for exploratory data analysis (EDA).
-- **Data Visualization:** Designing histograms, probability mass function (PMF) plots, and visual comparisons between observed data and theoretical models to effectively communicate findings.
-- **Reproducible Reporting:** Utilizing R Markdown to create transparent analytical workflows, integrating code, visual outputs, and analytical interpretations into cohesive reports.
+## Repository Structure
 
-## Tools & Technologies
-- **Programming Language:** R
-- **Reporting & Documentation:** R Markdown
-- **Domain:** Data Analysis, Statistical Computing, Cognitive Science Analytics
+The coursework is organized sequentially from `Assignment_1` to `Assignment_6`. Each directory contains:
+- The academic problem statement (`.pdf`).
+- The computational implementation and statistical analysis (`.R` or `.Rmd`).
+- The compiled solution report presenting methodology and findings (`.pdf`).
+- Associated datasets for empirical analysis (`.csv`), where applicable.
 
-## Project Highlights
-The repository encompasses various assignments tackling empirical data problems, including:
-- Simulating generative processes and statistically validating theoretical claims against real observed data.
-- Analyzing behavioral and experimental datasets (e.g., word recognition, power pose studies) to draw statistically sound conclusions.
-- Developing comprehensive statistical reports combining rigorous analytical methodology with clear data narratives.
+## Technologies
+- **R**: For statistical computing, simulation, and data visualization.
+- **R Markdown**: For reproducible academic reporting.
+
+## Usage
+To review the methodology or execute the analysis, navigate to the respective assignment directory and open the `.R` or `.Rmd` files in RStudio. Ensure the necessary packages are installed before execution.
