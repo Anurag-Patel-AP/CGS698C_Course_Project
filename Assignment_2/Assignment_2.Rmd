@@ -1,0 +1,584 @@
+---
+title: "Assignment 02 Solutions"
+author: "Anurag Patel"
+output: 
+  pdf_document:
+    latex_engine: xelatex
+---
+
+```{r setup, include=FALSE}
+library(ggplot2)
+```
+
+# Part 1: Continuous random variables
+
+## Question 1.1 (a)
+
+Let $w = (w_1, w_2, w_3, w_4, w_5)$ be the outcome vector representing the five margins from the experiment.
+
+The sample space $\Omega$ consists of all possible vectors of 5 non-negative real numbers representing distances.
+
+The random variable $X$ is a function $X: \Omega \rightarrow \{0, 1, 2, 3, 4, 5\}$ defined as the count of trials where the margin is less than or equal to 5.
+
+$$\Omega_x = \{0, 1, 2, 3, 4, 5\}$$
+
+We can express this using the function $\mathbb{I}(\cdot)$:$$X(w) = \sum_{i=1}^{5} \mathbb{I}(w_i)$$where:$$\mathbb{I}(w_i) = 
+\begin{cases} 
+1 & \text{if } w_i \le 5 \text{ (Success)} \\
+0 & \text{if } w_i > 5 \text{ (Failure)}
+\end{cases}$$
+
+```{r}
+# Observed data
+w <- c(5.76, 4.56, 2.33, 6.32, 5.4)
+
+# Threshold for success
+threshold <- 5
+
+results <- ifelse(w <= threshold, "Success", "Failure")
+
+# Random Variable X
+X_obs <- sum(w <= threshold)
+
+print(data.frame(Margin = w, Outcome = results))
+```
+
+The observed value of the random variable $X$ is `r X_obs`.
+
+## Question 1.1 (b)
+
+Since $X$ represents the number of successes in a fixed number of trials ($n=5$) with a binary outcome (success/failure), $X$ follows a Binomial Distribution. $$X \sim \text{Bin}(n, p)$$
+
+The probability mass function is given by:$$P(X = k) = \binom{n}{k} p^k (1-p)^{n-k}$$where:
+
+-   $n = 5$
+
+-   $k \in \Omega_x = \{0, 1, 2, 3, 4, 5\}$
+
+-   $p$ is the probability of success in a single trial.
+
+Estimated p value: $$\hat{p} = \frac{\text{Observed Successes}}{\text{Total Trials}} = \frac{2}{5} = 0.4$$
+
+```{r}
+n <- 5
+
+#Estimated p value
+p_hat <- X_obs / n
+
+k_values <- 0:n
+
+probabilities <- dbinom(k_values, size = n, prob = p_hat)
+
+dist_table <- data.frame(
+  Successes_k = k_values,
+  Probability_P_X_k = probabilities
+)
+
+print(dist_table)
+
+# Plot the distribution
+barplot(probabilities, names.arg = k_values,
+        main = paste("Probability Distribution of X (Binomial, n=5, p=", p_hat, ")", sep=""),
+        xlab = "Number of Successes (k)",
+        ylab = "Probability P(X=k)",
+        ylim = c(0, 0.5),
+        col = "skyblue",
+        border = "black")
+```
+
+------------------------------------------------------------------------
+
+## Question 1.2
+
+A random variable $X$ is normally distributed with the probability density function (PDF): $$
+f(x) = \frac{1}{\sigma\sqrt{2\pi}}e^{-\frac{(x-\mu)^2}{2\sigma^2}}
+$$
+
+### 1.2 part (a)
+
+Substituting $x=0$, $\mu=1$, and $\sigma=1$:$$f(0) = \frac{1}{1\cdot\sqrt{2\pi}}e^{-\frac{(0-1)^2}{2(1)^2}} = \frac{1}{\sqrt{2\pi}}e^{-\frac{1}{2}} \approx 0.242$$
+
+```{r}
+# Given parameters
+mu_a <- 1
+sigma_a <- 1
+x_a <- 0
+
+# Calculate density using dnorm
+density_a <- dnorm(x_a, mean = mu_a, sd = sigma_a)
+
+cat("The probability density f(0) given mu=1 and sigma=1 is:", density_a)
+```
+
+### 1.2 part (b)
+
+Substituting $x=1$, $\mu=0$, and $\sigma=1$:$$f(1) = \frac{1}{1\cdot\sqrt{2\pi}}e^{-\frac{(1-0)^2}{2(1)^2}} = \frac{1}{\sqrt{2\pi}}e^{-\frac{1}{2}} \approx 0.242$$
+
+```{r}
+# Given parameters
+mu_b <- 0
+sigma_b <- 1
+x_b <- 1
+
+# Calculate density using dnorm
+density_b <- dnorm(x_b, mean = mu_b, sd = sigma_b)
+
+cat("The probability density f(1) given mu=0 and sigma=1 is:", density_b)
+```
+
+### 1.2 part (c)
+
+$$P(x_1 \le X \le x_3) = P(x_1 \le X \le x_2) + P(x_2 \le X \le x_3)$$Substituting the given values $0.45$ and $0.3$:$$0.45 = 0.3 + P(x_2 \le X \le x_3)$$
+$$P(x_2 \le X \le x_3) = 0.45 - 0.3 = 0.15$$
+```{r}
+# Given probabilities
+Prob_x1_x2 <- 0.30
+Prob_x1_x3 <- 0.45
+
+# Calculate the difference
+Prob_x2_x3 <- Prob_x1_x3 - Prob_x1_x2
+
+cat("The probability that the outcome occurs between x2 and x3 is:", Prob_x2_x3)
+```
+
+------------------------------------------------------------------------
+
+## Question 1.3
+
+A continuous random variable $X$ has the following probability density function (PDF) on the domain $[0, 1]$: $$
+f(x) = \frac{(\alpha+\beta-1)!}{(\alpha-1)!(\beta-1)!} x^{\alpha-1} (1-x)^{\beta-1}
+$$ We need to find the **mode** of the variable $X$, given that $\alpha > 1$ and $\beta > 1$.
+
+The mode is the value of $x$ that maximizes the probability density function $f(x)$.
+
+As per the hint, we find this by setting the first derivative to zero: $$\frac{d}{dx}f(x) = 0$$
+
+To simplify the differentiation, we can maximize the log-likelihood function $\ln(f(x))$, because the natural logarithm is a monotonic function (it preserves the location of the maximum).
+
+Let $C = \frac{(\alpha+\beta-1)!}{(\alpha-1)!(\beta-1)!}$. This term is a constant with respect to $x$.
+
+$$
+\ln(f(x)) = \ln(C) + (\alpha - 1)\ln(x) + (\beta - 1)\ln(1 - x)
+$$
+
+Now, differentiate with respect to $x$:
+
+$$
+\frac{d}{dx} \ln(f(x)) = 0 + \frac{\alpha - 1}{x} - \frac{\beta - 1}{1 - x}
+$$
+
+Set the derivative to 0 to find the critical point:
+
+$$
+\frac{\alpha - 1}{x} = \frac{\beta - 1}{1 - x}
+$$
+
+Cross-multiply to solve for $x$:
+
+$$
+(\alpha - 1)(1 - x) = (\beta - 1)x
+$$ $$
+\alpha - 1 - \alpha x + x = \beta x - x
+$$ $$
+\alpha - 1 = x(\beta - 1 + \alpha - 1)
+$$ $$
+\alpha - 1 = x(\alpha + \beta - 2)
+$$
+
+Solving for $x$:
+
+$$
+x_{mode} = \frac{\alpha - 1}{\alpha + \beta - 2}
+$$
+
+**Conclusion:** The mode of the distribution is $\frac{\alpha - 1}{\alpha + \beta - 2}$.
+
+------------------------------------------------------------------------
+
+## Question 1.4
+
+$X$ is normally distributed with the probability density function (PDF): $$
+f(x) = \frac{1}{\sqrt{2\pi}}e^{-\frac{x^2}{2}}
+$$
+
+### Part (a): Mean and Variance
+
+We compare the given PDF with the general PDF of a normal distribution $N(\mu, \sigma^2)$: $$
+f(x) = \frac{1}{\sigma\sqrt{2\pi}}e^{-\frac{(x-\mu)^2}{2\sigma^2}}
+$$
+
+1.  **Matching the Exponent:** 
+
+The given exponent is $-\frac{x^2}{2}$ or $-\frac{(x-0)^2}{2(1)^2}$.
+
+This implies that the mean $\mu = 0$ and the variance $\sigma^2 = 1$.
+
+2.  **Matching the Coefficient:** 
+
+The constant term is $\frac{1}{\sqrt{2\pi}}$.
+
+If we substitute $\sigma=1$ into the general form $\frac{1}{\sigma\sqrt{2\pi}}$, we get $\frac{1}{1\cdot\sqrt{2\pi}}$, which matches exactly.
+
+**Conclusion:** **Mean (**$\mu$): 0 **Variance (**$\sigma^2$): 1
+
+### Part (b): Probability Density at $X=0$
+
+We need to find the value of the PDF $f(x)$ when $x=0$.$$f(0) = \frac{1}{\sqrt{2\pi}}e^{-\frac{0^2}{2}} = \frac{1}{\sqrt{2\pi}} \cdot 1 \approx 0.3989$$
+
+```{r}
+# Define the parameters derived above
+mu_std <- 0
+sigma_std <- 1
+
+density_at_0 <- dnorm(0, mean = mu_std, sd = sigma_std)
+
+cat("The probability density f(0) is:", density_at_0)
+```
+
+### Part (c): Probability of obtaining a score less than 0 ($X < 0$)
+
+Since the normal distribution is symmetric around its mean ($\mu=0$), exactly half of the area under the curve lies to the left of the mean and half to the right.Therefore, theoretically, $$P(X < 0) = 0.5$$
+
+```{r}
+# Calculate cumulative probability P(X < 0)
+prob_less_than_0 <- pnorm(0, mean = mu_std, sd = sigma_std)
+
+cat("The probability P(X < 0) is:", prob_less_than_0)
+```
+
+### Part (d): Probability of obtaining exactly $X=0$
+
+For any continuous random variable (like the normal distribution), the probability of obtaining a specific point value is always zero.$$P(X = 0) = \int_{0}^{0} f(x) dx = 0$$Probability corresponds to the area under the curve. A single point (a vertical line) has zero width, and therefore zero area.
+
+------------------------------------------------------------------------
+
+# Part 2: The distribution of distances between related words in natural languages
+
+## Question 2.1
+
+The distribution of distances between related words is approximated by the Poisson-like function: $$f(k, \lambda) = \frac{\lambda^k e^{-\lambda}}{k!}$$ where $k$ is the linear distance and $\lambda$ represents the average distance.
+
+We are comparing three languages:
+
+-   English ($\lambda_1$)
+
+-   German ($\lambda_2$)
+
+-   Czech ($\lambda_3$)
+
+**Given:** $\lambda_3 < \lambda_1 < \lambda_2$
+
+First, let's evaluate the probability mass function for $k=0$:
+
+$$f(0, \lambda) = \frac{\lambda^0 e^{-\lambda}}{0!}$$
+
+Since $\lambda^0 = 1$ and $0! = 1$, this simplifies to:
+
+$$f(0, \lambda) = e^{-\lambda} = \frac{1}{e^\lambda}$$
+
+The function $e^{-\lambda}$ is a **strictly decreasing function**.
+
+**Conclusion:** We are given the order: $$\lambda_3 < \lambda_1 < \lambda_2$$
+
+Applying the decreasing property of the exponential function: $$e^{-\lambda_3} > e^{-\lambda_1} > e^{-\lambda_2}$$
+
+Therefore, **Czech** (corresponding to $\lambda_3$, the smallest parameter) has the highest probability of word pairs with linear distance 0.
+
+### R Implementation (Verification)
+
+```{r}
+
+lambda_3_Czech   <- 0.4
+lambda_1_English <- 0.6
+lambda_2_German  <- 0.8
+
+prob_Czech   <- dpois(0, lambda = lambda_3_Czech)
+prob_English <- dpois(0, lambda = lambda_1_English)
+prob_German  <- dpois(0, lambda = lambda_2_German)
+
+comparison <- data.frame(
+  Language = c("Czech", "English", "German"),
+  Lambda = c(lambda_3_Czech, lambda_1_English, lambda_2_German),
+  Probability_at_0 = c(prob_Czech, prob_English, prob_German)
+)
+
+print(comparison)
+
+```
+Conclusion: The language with the smallest lambda Czech has the highest probability at k=0.
+
+## Question 2.2
+
+Find the number of related word-pairs with a linear distance of **1** ($k=1$) for three languages, given their $\lambda$ parameters and total corpus sizes.
+
+**Given Data:**
+
+-   **English:** $\lambda_1 = 0.7$, Total Words $N_1 = 10^5$
+
+-   **German:** $\lambda_2 = 0.8$, Total Words $N_2 = 10^7$
+
+-   **Czech:** $\lambda_3 = 0.6$, Total Words $N_3 = 10^8$
+
+The number of word pairs with distance $k=1$ is calculated as: $$
+\text{Count}_{k=1} = N \times P(X=1)
+$$
+
+Using the given Probability Mass Function (Poisson): $$
+P(X=1) = f(1, \lambda) = \frac{\lambda^1 e^{-\lambda}}{1!} = \lambda e^{-\lambda}
+$$
+
+### R Implementation
+
+```{r}
+
+languages <- c("English", "German", "Czech")
+lambdas <- c(0.7, 0.8, 0.6)
+corpus_sizes <- c(10^5, 10^7, 10^8)
+
+probs_k1 <- dpois(1, lambda = lambdas)
+
+# Expected Count = Probability * Total Corpus Size
+counts_k1 <- probs_k1 * corpus_sizes
+
+results_table <- data.frame(
+  Language = languages,
+  Lambda = lambdas,
+  Corpus_Size = formatC(corpus_sizes, format = "e", digits = 0),
+  Probability_P_k1 = round(probs_k1, 5),
+  Number_of_Pairs_k1 = formatC(counts_k1, format = "f", digits = 0, big.mark = ",")
+)
+
+print(results_table)
+```
+
+## Question 2.3
+
+We compare two distributions of linear distances ($k$):
+
+1\. **Natural Languages:** Modeled by $f(k) = \frac{\lambda^k e^{-\lambda}}{k!}$ where $\lambda < 1$.
+
+2\. **Random Structure Corpus:** Modeled by $f(k) = \frac{2^k e^{-2}}{k!}$.
+
+Both structures follow a Poisson distribution, but their rate parameters ($\lambda$) differ significantly.
+
+-   **Natural Language (**$\lambda < 1$): The mean distance is less than 1. The probability mass is concentrated at $k=0$ and decreases rapidly. This reflects the "dependency length minimization" property of human languages (words are close to their semantic neighbors).
+
+-   **Random Structure (**$\lambda = 2$): The mean distance is 2. The distribution is bell-shaped (skewed), peaking at $k=1$ and $k=2$. It has a "fatter tail," meaning long-distance connections are much more common than in natural languages.
+
+### R Implementation & Visualization
+
+We will plot the distribution for a typical natural language (using $\lambda=0.7$ from Q2.2 as an example) against the Random Structure ($\lambda=2$).
+
+```{r q2.3_solution}
+# 1. Define Parameters
+lambda_natural <- 0.7  
+lambda_random  <- 2.0 
+
+k_values <- 0:8
+
+probs_natural <- dpois(k_values, lambda = lambda_natural)
+probs_random  <- dpois(k_values, lambda = lambda_random)
+
+plot_data <- data.frame(
+  Distance_k = rep(k_values, 2),
+  Probability = c(probs_natural, probs_random),
+  Type = rep(c("Natural Language (lambda=0.7)", "Random Structure (lambda=2)"), 
+             each = length(k_values))
+)
+
+ggplot(plot_data, aes(x = factor(Distance_k), y = Probability, fill = Type)) +
+  geom_bar(stat = "identity", position = "dodge", width = 0.7) +
+  labs(
+    title = "Comparison: Natural Language vs. Random Structure",
+    x = "Linear Distance (k)",
+    y = "Probability P(X=k)"
+  ) +
+  scale_fill_manual(values = c("skyblue", "salmon")) +
+  theme_minimal() +
+  theme(legend.position = "top")
+```
+
+# Part 3: The likelihood function
+
+## Question 3.1
+
+We are analyzing string recognition times modeled by the function: $$f(x,\mu) = \frac{1}{x\sqrt{2\pi}}e^{-\frac{(\ln x - \mu)^2}{2}}$$
+
+**Data (Recognition Times):** 303.25, 443, 220, 560, 880.
+
+### Part (a): Likelihood for a Single Observation ($x=220$)
+
+Here, we fix the observation $x = 220$ and vary the parameter $\mu$.
+
+The likelihood function is $\mathcal{L}(\mu | x=220) = f(220, \mu)$.
+
+We need to choose a reasonable range for $\mu$.
+
+Since $\mu$ corresponds to $\ln(x)$, and $\ln(220) \approx 5.39$, we will plot $\mu$ in the range $[3, 8]$.
+
+```{r}
+# Define the PDF function
+pdf_func_3_1 <- function(x, mu) {
+  term1 <- 1 / (x * sqrt(2 * pi))
+  term2 <- exp(-1 * ((log(x) - mu)^2) / 2)
+  return(term1 * term2)
+}
+
+x_fixed <- 220
+mu_values <- seq(3, 8, by = 0.01) # Range of parameter values
+
+# Calculate Likelihoods
+likelihoods_a <- sapply(mu_values, function(m) pdf_func_3_1(x_fixed, m))
+
+# Plot
+plot(mu_values, likelihoods_a, type = "l", col = "blue", lwd = 2,
+     main = "Likelihood Function L(mu | x=220)",
+     xlab = "Parameter mu",
+     ylab = "Likelihood Density")
+
+# Mark the maximum
+abline(v = log(220), col = "red", lty = 2)
+```
+
+### Part (b)
+
+```{r}
+# Observed data sample
+x_sample <- c(303.25, 443, 220, 560, 880)
+
+# Joint Likelihood Function
+joint_likelihood <- function(mu, data) {
+  pdfs <- pdf_func_3_1(data, mu)
+  return(prod(pdfs))
+}
+
+# Calculate Likelihoods for the range of mu
+likelihoods_b <- sapply(mu_values, function(m) joint_likelihood(m, x_sample))
+
+# Plot
+plot(mu_values, likelihoods_b, type = "l", col = "darkgreen", lwd = 2,
+     main = "Joint Likelihood Function L(mu | Sample)",
+     xlab = "Parameter mu",
+     ylab = "Joint Likelihood")
+```
+
+### Part (c)
+
+```{r}
+# The approximate maximum
+max_index <- which.max(likelihoods_b)
+approx_max_mu <- mu_values[max_index]
+
+plot(mu_values, likelihoods_b, type = "l", col = "darkgreen", lwd = 2,
+     main = "Joint Likelihood Function L(mu | Sample)",
+     xlab = "Parameter mu",
+     ylab = "Joint Likelihood")
+
+# Add this peak to the previous plot
+abline(v = approx_max_mu, col = "red", lty = 2)
+```
+
+The value of $\mu$ that maximizes the likelihood is `r approx_max_mu`
+
+------------------------------------------------------------------------
+
+# Part 4: Distributions in R
+
+## Question 4.1: Practice using the pnorm function
+
+Given a normal distribution with:
+
+-   Mean ($\mu$) = 500
+
+-   Standard Deviation ($\sigma$) = 100
+
+### Part (a): Probability of obtaining a value of 700 or less
+
+```{r}
+# Define the parameters
+mu_4 <- 500
+sd_4 <- 100
+
+prob_a <- pnorm(700, mean = mu_4, sd = sd_4)
+
+cat("P(X <= 700) =", prob_a)
+```
+
+### Part (b): Probability of obtaining a value of 900 or more
+
+```{r}
+# Method 1
+prob_b_1 <- 1 - pnorm(900, mean = mu_4, sd = sd_4)
+
+# Method 2
+prob_b_2 <- pnorm(900, mean = mu_4, sd = sd_4, lower.tail = FALSE)
+
+# Display result
+cat("P(X >= 900) =", prob_b_1)
+```
+
+### Part (c): Probability of obtaining values between 200 and 800
+
+```{r}
+prob_upper <- pnorm(800, mean = mu_4, sd = sd_4)
+prob_lower <- pnorm(200, mean = mu_4, sd = sd_4)
+
+prob_c <- prob_upper - prob_lower
+
+cat("P(200 <= X <= 800) =", prob_c)
+```
+
+## Question 4.2: Practice using the dnorm function
+
+Normal distribution with:
+
+-   Mean ($\mu$) = 650
+
+-   Standard Deviation ($\sigma$) = 125
+
+We need to calculate the probability density at $x = 550$.
+
+$$f(x) = \frac{1}{\sigma\sqrt{2\pi}}e^{-\frac{(x-\mu)^2}{2\sigma^2}}$$
+
+```{r}
+# Parameters
+mu_42 <- 650
+sd_42 <- 125
+x_val <- 550
+
+density_42 <- dnorm(x_val, mean = mu_42, sd = sd_42)
+
+cat("The probability density at x = 550 is:", density_42)
+```
+
+## Question 4.3: Practice using the function rnorm
+
+```{r}
+# Parameters
+n_sim <- 10000
+mu_sim <- 300
+sd_sim <- 200
+
+set.seed(123)
+
+xsim <- rnorm(n_sim, mean = mu_sim, sd = sd_sim)
+
+# Required statistics
+sim_mean <- mean(xsim)
+sim_sd   <- sd(xsim)
+sim_min  <- min(xsim)
+sim_max  <- max(xsim)
+
+cat("Simulation Results (n=10,000):\n",
+"-----------------------------\n",
+"Theoretical Mean: ", mu_sim, "\n",
+"Simulated Mean:   ", round(sim_mean, 2), "\n\n",
+"Theoretical SD:   ", sd_sim, "\n",
+"Simulated SD:     ", round(sim_sd, 2), "\n\n",
+"Minimum Value:    ", round(sim_min, 2), "\n",
+"Maximum Value:    ", round(sim_max, 2), "\n",
+"-----------------------------"
+)
+```
+
+------------------------------------------------------------------------

@@ -1,0 +1,380 @@
+---
+title: "Assignment 3 Solutions"
+author: "Anurag Patel"
+output: 
+  pdf_document:
+    latex_engine: xelatex
+---
+
+```{r setup, include=FALSE}
+library(ggplot2)
+```
+
+# 1. Using Bayes’ theorem for statistical inference I
+
+## Solution 1.
+
+$$p(\theta|y)=\frac{\mathcal{L}(\theta|y)p(\theta)}{\int\mathcal{L}(\theta|y)p(\theta)d\theta}$$
+
+-   The Data ($y$): $y = 7$
+
+-   The Marginal Likelihood (Denominator): $\int\mathcal{L}(\theta|y)p(\theta)d\theta = \frac{227}{1408}$
+
+-   Likelihood Function: $\mathcal{L}(\theta|y)=\frac{10!}{y!(10-y)!}\theta^{y}(1-\theta)^{10-y}$
+
+-   Prior Distribution: $p(\theta) = 2$ when $0.5 \le \theta \le 1$, and $0$ otherwise
+
+### 1. For $\theta = 0.75$, $p(0.75) = 2$
+
+\begin{align*}
+\mathcal{L}(0.75|7) &= \frac{10!}{7!(10-7)!} (0.75)^{7} (1-0.75)^{10-7} \\
+\mathcal{L}(0.75|7) &= 120 \times (0.75)^{7} \times (0.25)^{3} \\
+\mathcal{L}(0.75|7) &\approx 0.25028 \\
+p(\theta|y) &= \frac{\mathcal{L}(\theta|y)p(\theta)}{\int\mathcal{L}(\theta|y)p(\theta)d\theta} \\
+p(0.75|7) &= \frac{0.25028 \times 2}{\frac{227}{1408}} \\
+p(0.75|7) &\approx 3.1048
+\end{align*}
+
+### 2. For $\theta = 0.25$, $p(0.25) = 0$
+
+\begin{align*}
+\mathcal{L}(0.25|7) &= \frac{10!}{7!(10-7)!} (0.25)^{7} (1-0.25)^{10-7} \\
+\mathcal{L}(0.25|7) &= 120 \times (0.25)^{7} \times (0.75)^{3} \\
+\mathcal{L}(0.25|7) &\approx 0.00309 \\
+p(\theta|y) &= \frac{\mathcal{L}(\theta|y)p(\theta)}{\int\mathcal{L}(\theta|y)p(\theta)d\theta} \\
+p(0.25|7) &= \frac{0.00309 \times 0}{\frac{227}{1408}} \\
+p(0.25|7) &= 0
+\end{align*}
+
+### 3. For $\theta = 1$, $p(1) = 2$
+
+\begin{align*}
+\mathcal{L}(1|7) &= \frac{10!}{7!(10-7)!} (1)^{7} (1-1)^{10-7} \\
+\mathcal{L}(1|7) &= 120 \times (1)^{7} \times (0)^{3} \\
+\mathcal{L}(1|7) &= 0 \\
+p(\theta|y) &= \frac{\mathcal{L}(\theta|y)p(\theta)}{\int\mathcal{L}(\theta|y)p(\theta)d\theta} \\
+p(1|7) &= \frac{0 \times 2}{\frac{227}{1408}} \\
+p(1|7) &= 0
+\end{align*}
+
+### R implementation
+
+```{r}
+y <- 7
+marginal_likelihood <- 227 / 1408
+
+# The Likelihood function
+likelihood_func <- function(theta) {
+  combination <- factorial(10) / (factorial(y) * factorial(10 - y))
+  return(combination * (theta^y) * ((1 - theta)^(10 - y)))
+}
+
+# The Posterior function
+posterior_func <- function(theta) {
+  prior <- ifelse(theta >= 0.5 & theta <= 1, 2, 0)
+  return((likelihood_func(theta) * prior) / marginal_likelihood)
+}
+
+p_0.75 <- posterior_func(0.75)
+p_0.25 <- posterior_func(0.25)
+p_1 <- posterior_func(1)
+
+cat("p(0.75|7) = ", p_0.75, "\n",
+    "p(0.25|7) = ", p_0.25, "\n",
+    "p(1|7) = ", p_1, "\n", sep = "")
+```
+
+## Solution 2.
+
+```{r plot-posterior}
+theta_values <- seq(0, 1, length.out = 1000)
+
+posterior_densities <- posterior_func(theta_values)
+
+posterior_df <- data.frame(
+  theta = theta_values,
+  density = posterior_densities
+)
+
+ggplot(posterior_df, aes(x = theta, y = density)) +
+  geom_line(color = "blue", linewidth = 1) +
+  geom_area(fill = "blue", alpha = 0.2) + 
+  labs(
+    title = "Posterior Distribution of Theta",
+    x = expression(theta),
+    y = expression(p(theta~"|"~y))
+  ) +
+  theme_minimal()
+```
+
+## Solution 3.
+
+```{r}
+max_index <- which.max(posterior_df$density)
+max_theta <- posterior_df$theta[max_index]
+
+cat("Theta with the maximum posterior density is:", round(max_theta, 3), "\n")
+```
+
+The posterior distribution is defined as $p(\theta|y) = \frac{\mathcal{L}(\theta|y)p(\theta)}{\int\mathcal{L}(\theta|y)p(\theta)d\theta}$.
+
+The posterior $p(\theta|y)$ is maximized when the numerator $\mathcal{L}(\theta|y)p(\theta)$, is maximized.
+
+Within the interval $\theta \in [0.5, 1]$, the prior is a constant, so we only need to maximize the likelihood function.
+
+$$\mathcal{L}(\theta|y) = \frac{10!}{y!(10-y)!} \theta^y (1-\theta)^{10-y}$$ Since the constant combination term $\binom{10}{y}$ is constant for $y = 7. We want to maximize:$$f(\theta) = \theta^7 (1-\theta)^3$\$ Take the natural log $$\ln(f(\theta)) = \ln(\theta^7 (1-\theta)^3)$$ $$\ln(f(\theta)) = 7\ln(\theta) + 3\ln(1-\theta)$$ Differentiate with respect to $\theta$ $$\frac{d}{d\theta} [7\ln(\theta) + 3\ln(1-\theta)] = \frac{7}{\theta} + \frac{3}{1-\theta}(-1)$$ $$\frac{d}{d\theta} [ln(f(\theta))] = \frac{7}{\theta} - \frac{3}{1-\theta}$$ Set the derivative to zero $$\frac{7}{\theta} - \frac{3}{1-\theta} = 0$$
+
+We get $$\theta  = 0.7$$
+
+## Solution 4.
+
+```{r}
+prior_densities <- ifelse(theta_values >= 0.5 & theta_values <= 1, 2, 0)
+likelihood_densities <- likelihood_func(theta_values)
+
+comparison_df <- data.frame(
+  theta = theta_values,
+  Prior = prior_densities,
+  Likelihood = likelihood_densities,
+  Posterior = posterior_densities
+)
+
+ggplot(comparison_df, aes(x = theta)) +
+  geom_line(aes(y = Prior, color = "Prior"), linewidth = 1) +
+  geom_line(aes(y = Likelihood, color = "Likelihood"), linewidth = 1) +
+  geom_line(aes(y = Posterior, color = "Posterior"), linewidth = 1) +
+  geom_vline(xintercept = 0.7, linetype = "dashed", linewidth = 0.8) +
+  scale_color_manual(values = c("Prior" = "gray", "Likelihood" = "red", "Posterior" = "blue")) +
+  labs(
+    title = "Comparison of Prior, Likelihood, and Posterior",
+    x = expression(theta),
+    y = "Density / Likelihood",
+    color = "Distribution"
+  ) +
+  theme_minimal()
+```
+
+### Comparison
+
+-   **The Truncation Effect of the Prior:** The prior distribution acts as a strict gatekeeper. Because the prior probability is exactly $0$ for any $\theta < 0.5$, the posterior distribution is also forced to be exactly $0$ in that range, completely ignoring the fact that the likelihood function has non-zero values there. The prior restricts the realm of possibility entirely to the interval $[0.5, 1]$.
+
+-   **The Shape Effect of the Likelihood:** Within the valid interval of $[0.5, 1]$, the prior is a completely flat, constant line (a uniform density of 2). Because it is flat, the prior does not skew, bias, or shift the data. Therefore, the shape of the posterior distribution is entirely dictated by the likelihood function. The posterior curves upward and drops downward in exact proportion to the likelihood.
+
+-   **The Shared Peak (Mode):** Because the prior is uniform in the valid range, the maximum posterior density occurs at the exact same value that maximizes the likelihood function ($\theta = 0.7$).
+
+-   **The Difference in Scale:** The posterior curve is much taller than the likelihood curve. This is because the posterior is a proper probability density function that must integrate to an area of 1. The raw likelihood function is not a probability distribution itself, so it is scaled up by Bayes' theorem to become the proper posterior density.
+
+------------------------------------------------------------------------
+
+# 2. Model building in the Bayesian framework
+
+## Solution 1
+
+```{r}
+dat <- read.table("recognition.csv", sep=",", header = T)[,-1]
+Tw <- dat$Tw
+Tnw <- dat$Tnw
+
+# Known parameter for the Null model
+sigma <- 60
+
+# The unnormalized posterior function
+unnorm_post_null <- function(mu) {
+  # Likelihood for words
+  likelihood_w <- prod(dnorm(Tw, mean = mu, sd = sigma))
+  
+  # Likelihood for non-words (delta is 0, so mean is just mu)
+  likelihood_nw <- prod(dnorm(Tnw, mean = mu, sd = sigma))
+  
+  # Prior for mu ~ Normal(300, 50)
+  prior_mu <- dnorm(mu, mean = 300, sd = 50)
+  
+  # Unnormalized posterior is Likelihood * Prior
+  return(likelihood_w * likelihood_nw * prior_mu)
+}
+
+unnorm_post_null_vec <- Vectorize(unnorm_post_null)
+
+# Grid from 250 to 350 will capture the distribution.
+mu_grid <- seq(250, 350, length.out = 1000)
+
+# Densities
+post_density <- unnorm_post_null_vec(mu_grid)
+
+# Data frame
+df_null <- data.frame(
+  mu = mu_grid,
+  density = post_density
+)
+
+# Plot
+ggplot(df_null, aes(x = mu, y = density)) +
+  geom_line(color = "darkgreen", linewidth = 1) +
+  geom_area(fill = "darkgreen", alpha = 0.2) +
+  labs(
+    title = "Unnormalized Posterior Distribution of \u03BC (Null Model)",
+    x = expression(mu),
+    y = "Unnormalized Posterior Density"
+  ) +
+  theme_minimal()
+```
+
+## Solution 2
+
+```{r warning=FALSE}
+library(truncnorm)
+```
+
+```{r}
+set.seed(123)
+
+# Number of values to draw
+n_sims <- 10000
+
+# Draw a vector of values for mu from its prior N(300, 50)
+mu_prior <- rnorm(n_sims, mean = 300, sd = 50)
+
+# Draw a vector of values for delta from its prior N+(0, 50)
+delta_prior <- rtruncnorm(n_sims, a = 0, b = Inf, mean = 0, sd = 50)
+
+# Generate word recognition times: N(mu, sigma = 60)
+Tw_pred <- rnorm(n_sims, mean = mu_prior, sd = 60)
+
+# Generate non-word recognition times: N(mu + delta, sigma = 60)
+Tnw_pred <- rnorm(n_sims, mean = mu_prior + delta_prior, sd = 60)
+
+# Data frame
+plot_data <- data.frame(
+  RecognitionTime = c(Tw_pred, Tnw_pred),
+  Condition = rep(c("Word", "Non-word"), each = n_sims)
+)
+
+# Histogram
+ggplot(plot_data, aes(x = RecognitionTime, fill = Condition)) +
+  geom_histogram(alpha = 0.5, position = "identity", bins = 50, color = "black") +
+  labs(
+    title = "Prior Predictive Distribution (Lexical-Access Model)",
+    x = "Generated Recognition Time",
+    y = "Frequency"
+  ) +
+  theme_minimal()
+```
+
+## Solution 3
+
+1.  The **Null** Hypothesis Model's Predictions
+
+-   **The Generative Rule**: The Null model strictly assumes that $\delta = 0$. This means the generative process for both words and non-words is mathematically identical: $Normal(\mu, 60)$.
+
+-   T**he Expected Distribution**: Because both stimulus types are generated from the exact same underlying mean ($\mu$) with the exact same variance ($\sigma = 60$), the prior predictive distributions for words and non-words will completely overlap.
+
+-   **Conclusion**: Histogram of the Null model's prior predictions, is just one single bell curve centered around 300 ms. The model predicts that, on average, there is zero difference in the time it takes to recognize a word versus a non-word.
+
+2.  The **Lexical-Access** Model's Predictions
+
+-   **The Generative Rule**: The Lexical-access model assumes that $\delta$ is strictly positive, drawn from a truncated normal distribution: $Normal_+(0, 50)$. Therefore, while words are generated from $Normal(\mu, 60)$, non-words are generated from $Normal(\mu + \delta, 60)$.
+
+-   **The Expected Distribution**: Because $\delta$ must be greater than zero, the mean recognition time for non-words ($\mu + \delta$) will systematically be larger than the mean recognition time for words ($\mu$).
+
+-   **Conclusion**: Histogram previously generated. The prior predictive distribution for non-words is noticeably shifted to the right compared to the distribution for words. The model predicts that non-words will inherently take longer to recognize.
+
+## Solution 4
+
+```{r}
+# Observed means
+mean_Tw <- mean(dat$Tw)
+mean_Tnw <- mean(dat$Tnw)
+
+# Observed difference
+observed_diff <- mean_Tnw - mean_Tw
+
+cat("Mean recognition time for Words (Tw): ", round(mean_Tw, 2), " ms\n",
+    "Mean recognition time for Non-words (Tnw): ", round(mean_Tnw, 2), " ms\n",
+    "Observed Difference (Tnw - Tw): ", round(observed_diff, 2), " ms\n", sep = "")
+
+# Data frame
+obs_plot_data <- data.frame(
+  ReactionTime = c(dat$Tw, dat$Tnw),
+  Condition = rep(c("Word", "Non-word"), each = nrow(dat))
+)
+
+# Plot
+ggplot(obs_plot_data, aes(x = ReactionTime, fill = Condition)) +
+  geom_histogram(alpha = 0.5, position = "identity", bins = 30, color = "black") +
+  geom_vline(xintercept = mean_Tw, color = "blue", linetype = "dashed", linewidth = 1) +
+  geom_vline(xintercept = mean_Tnw, color = "red", linetype = "dashed", linewidth = 1) +
+  scale_fill_manual(values = c("Word" = "skyblue", "Non-word" = "salmon")) +
+  labs(
+    title = "Observed Data: Words vs. Non-words",
+    subtitle = paste("The difference between means is only", round(observed_diff, 2), "ms"),
+    x = "Observed Recognition Time (ms)",
+    y = "Frequency"
+  ) +
+  theme_minimal()
+```
+
+Calculated actual means of the data from your CSV [file:](file:Mean){.uri}
+
+-   [Mean](file:Mean){.uri} recognition time for words ($T_w$): $\approx 321.37$ ms
+
+-   Mean recognition time for non-words ($T_{nw}$): $\approx 323.24$ ms
+
+-   Observed Difference ($\delta$): $323.24 - 321.37 = \mathbf{1.86}$ ms2.
+
+**The Null Hypothesis Model:**
+
+This model restricts $\delta = 0$. Therefore, its prior prediction is that there should be absolutely no difference between the mean recognition times of words and non-words. The predicted difference is clustered perfectly around $0$ ms.
+
+**The Lexical-Access Model:**
+
+This model draws $\delta$ from a strictly positive, truncated normal distribution: $Normal_+(0, 50)$. Because it is truncated at $0$, the average predicted difference under this prior is around $40$ ms, and it places high probability on large differences (e.g., $20$ ms, $50$ ms, or even $100$ ms longer for non-words).
+
+**The Null hypothesis model is significantly more consistent with the observed data.** While the Lexical-access hypothesis correctly guessed the direction of the effect (non-words took technically longer), it vastly overestimated the magnitude. The observed difference of a mere $1.86$ ms is incredibly small and practically negligible compared to the large, strictly positive shift predicted by the Lexical-access model's prior of $Normal_+(0, 50)$.Because $1.86$ ms is extremely close to $0$, the data falls almost perfectly in line with the Null model's strict expectation of no difference.
+
+## Solution 5
+
+```{r}
+
+# The joint unnormalized posterior function
+calc_joint_posterior <- function(mu, delta) {
+  # Likelihood for words: mean is mu
+  lik_w <- prod(dnorm(Tw, mean = mu, sd = sigma))
+  
+  # Likelihood for non-words: mean is mu + delta
+  lik_nw <- prod(dnorm(Tnw, mean = mu + delta, sd = sigma))
+  
+  # Priors
+  prior_mu <- dnorm(mu, mean = 300, sd = 50)
+  prior_delta <- dtruncnorm(delta, a = 0, b = Inf, mean = 0, sd = 50)
+  
+  return(lik_w * lik_nw * prior_mu * prior_delta)
+}
+
+# Vectorize the function so it can evaluate multiple combinations at once
+calc_joint_posterior_vec <- Vectorize(calc_joint_posterior)
+
+# 2D grid of possible parameter values
+# Since the observed difference was tiny (1.86), we focus delta mostly near 0 to 20
+mu_grid <- seq(250, 350, length.out = 100)
+delta_grid <- seq(0, 30, length.out = 100)
+
+# expand.grid creates every possible combination of our mu and delta values
+grid <- expand.grid(mu = mu_grid, delta = delta_grid)
+
+# Calculate the joint posterior for every combination on the grid
+grid$posterior <- calc_joint_posterior_vec(grid$mu, grid$delta)
+
+# Marginalize to find the distribution of just delta
+marginal_delta <- aggregate(posterior ~ delta, data = grid, FUN = sum)
+
+# Plot
+ggplot(marginal_delta, aes(x = delta, y = posterior)) +
+  geom_line(color = "orange", linewidth = 1) +
+  geom_area(fill = "orange", alpha = 0.2) +
+  labs(
+    title = expression(Unnormalized~Posterior~Distribution~of~delta~"(Lexical-Access Model)"),
+    x = expression(delta~"(Difference in Reaction Time)"),
+    y = "Unnormalized Posterior Density"
+  ) +
+  theme_minimal()
+```

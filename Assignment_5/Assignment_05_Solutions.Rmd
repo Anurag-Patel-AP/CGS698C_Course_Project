@@ -1,0 +1,368 @@
+---
+title: "Assignment 05 Solutions"
+author: "Anurag Patel (240155)"
+output: 
+  pdf_document:
+    latex_engine: xelatex
+---
+
+# Part 1: A simple linear regression: Power posing and testosterone
+
+```{r message=FALSE, warning=FALSE}
+library(brms)
+library(ggplot2)
+library(dplyr)
+
+df_powerpose <- read.table("df_powerpose.csv",header=T,sep=",")
+head(df_powerpose)
+```
+
+## Hypothesis
+
+The research hypothesis is that on average, assigning a subject a high power pose vs. a low power pose will lead to higher testosterone levels after treatment. We investigate this claim using a linear model and weakly informative priors in brms,  where the testosterone level is the dependent variable, and the type of power pose is the independent predictor. 
+
+*Aim:* To estimate the slope parameter ($\beta$), which represents the average change in testosterone levels with adopting a high-power pose compared to low-power pose.
+
+## Mathematical Formalization
+
+let's assume that the observed testosterone levels for each participant $i$ are normally distributed around a mean $\mu_i$ with some standard deviation $\sigma$. The mean $\mu_i$ is modeled as a linear function of the power pose condition ($X_i$).
+
+**Likelihood:**
+
+$$y_i \sim \text{Normal}(\mu_i, \sigma)$$
+$$\mu_i = \alpha + \beta X_i$$
+
+Where:
+
+-   $y_i$ is the testosterone level of the $i^{th}$ participant.
+-   $X_i$ is the dummy predictor for power pose ($0$ for low-power, $1$ for high-power).
+-   $\alpha$ (Intercept) is the expected average testosterone level (low-power pose).
+-   $\beta$ (Slope) is the expected difference in average testosterone levels between the high-power and low-power pose groups.
+-   $\sigma$ is the residual standard deviation.
+
+**Priors:**
+Using weakly informative normal distributions for our priors.
+
+$$\alpha \sim \text{Normal}(0, 50)$$
+$$\beta \sim \text{Normal}(0, 50)$$
+$$\sigma \sim \text{Normal}_+(0, 50)$$
+
+## R Implementation
+
+Estimating the effect of the variable that encodes the change in testosterone.
+
+```{r}
+# Weakly informative priors
+priors <- c(
+  prior(normal(0, 50), class = Intercept),
+  prior(normal(0, 50), class = b),
+  prior(normal(0, 50), class = sigma)
+)
+
+# Fit the Bayesian linear regression
+m_powerpose <- brm(formula = testm2 ~ 1 + hptreat,
+                         data = df_powerpose,
+                         family = gaussian(),
+                         prior = priors,
+                         chains = 4, 
+                         cores = 4, 
+                         iter = 2000, 
+                         warmup = 1000,
+                         seed = 123)
+
+summary(m_powerpose)
+
+plot(m_powerpose)
+```
+
+---
+
+# Part 2: Poisson regression models and hypothesis testing
+
+## Exercise 2.1: Crossing Dependencies
+
+Modeling the number of crossing dependencies in a sentence using a Poisson distribution. The count of crossing dependencies, $N_i$, for a given sentence $i$ is distributed as:
+
+$$N_i \sim \text{Poisson}(\lambda_i)$$
+
+The rate parameter $\lambda_i$ (the expected number of crossings) is determined by a log-linear model based on the sentence length $L_i$. The link function is the natural logarithm:
+
+$$\log \lambda_i = \alpha + \beta L_i$$
+
+$$\lambda_i = \exp(\alpha + \beta L_i)$$
+
+## R Implementation
+
+```{r ,include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+# Function that simulates the number of crossing dependencies
+simulate_crossings <- function(length, alpha, beta) {
+  
+  lambda_i <- exp(alpha + beta * length)
+  
+  # Draw the number of crossings from a Poisson distribution
+  n_crossings <- rpois(n = length(length), lambda = lambda_i)
+  
+  return(n_crossings)
+}
+
+set.seed(123)
+
+# Arbitrary parameters for testing
+test_alpha <- 0.1
+test_beta <- 0.05
+
+# Generate a vector of sentence lengths from 2 to 20
+sentence_lengths <- 2:20
+
+# Simulate crossings
+simulated_counts <- simulate_crossings(length = sentence_lengths, 
+                                       alpha = test_alpha, 
+                                       beta = test_beta)
+
+# Data frame to view the results clearly
+results_df <- data.frame(
+  Sentence_Length = sentence_lengths,
+  Simulated_Crossings = simulated_counts
+)
+
+print(results_df)
+```
+
+---
+
+## Exercise 2.2: Prior predictions of the model for sentences of length 4 
+
+Generate prior predictions for the number of crossing dependencies in a sentence of length $L = 4$. Given truncated normal priors for both ($\alpha$) and ($\beta$), lower bound at 0:
+
+$$\alpha \sim \text{Normal}_{lb=0}(0.15, 0.1)$$
+$$\beta \sim \text{Normal}_{lb=0}(0.25, 0.05)$$
+
+For each prior sample, lets compute the expected rate of crossings ($\lambda$) for a sentence length of 4 using the function:
+
+$$\lambda = \exp(\alpha + \beta \times 4)$$
+
+Then, we will simulate the predicted number of crossings from the Poisson distribution using these generated rates:
+
+$$N \sim \text{Poisson}(\lambda)$$
+
+## R Implementation
+
+10,000 samples from priors to build a robust prior predictive distribution. The `truncnorm` package is used to handle the lower-bound constraints on normal distributions.
+
+```{r ,include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+```
+
+```{r}
+library(truncnorm)
+
+set.seed(123)
+
+# No. of simulations
+n_samples <- 10000
+
+# Given
+L <- 4
+
+# alpha and beta samples
+alpha_prior <- rtruncnorm(n_samples, a = 0, b = Inf, mean = 0.15, sd = 0.1)
+beta_prior <- rtruncnorm(n_samples, a = 0, b = Inf, mean = 0.25, sd = 0.05)
+
+# Rate parameter 𝜆 function (Exercise 2.1)
+lambda_prior <- exp(alpha_prior + beta_prior * L)
+
+# The predicted number of crossings
+crossings_pred <- rpois(n_samples, lambda = lambda_prior)
+
+# Data frame for plot
+df_prior_pred <- data.frame(Crossings = crossings_pred)
+
+# Histogram plot
+ggplot(df_prior_pred, aes(x = Crossings)) +
+  geom_histogram(binwidth = 1, fill = "steelblue", color = "black", alpha = 0.7) +
+  theme_minimal() +
+  labs(
+    title = "Prior Predictive Distribution of Crossing Dependencies",
+    subtitle = "Sentence Length (L = 4)",
+    x = "Predicted Number of Crossings (N)",
+    y = "Frequency (out of 10,000 samples)"
+  ) +
+  scale_x_continuous(breaks = seq(0, max(df_prior_pred$Crossings), by = 2))
+
+```
+
+---
+
+## Exercise 2.3: Fitting Models M1 and M2
+
+Model for the number of crossing dependencies in English and German sentences.
+
+Assumption : The number of crossings follows a Poisson distribution. The rate of crossings is only a function of sentence length and it remains exactly the same in English and German.
+
+First, we load the data and create the indicator variable $R_j$, such that $R_j = 1$ for German and $R_j = 0$ for English.
+
+```{r ,include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+```
+
+```{r}
+df_crossings <- read.csv("crossings.csv")
+
+# Variable R_j (1 for German, 0 for English)
+df_crossings <- df_crossings %>%
+  mutate(is_german = ifelse(Language == "German", 1, 0))
+
+head(df_crossings)
+
+# Priors for M1
+priors_m1 <- c(
+  prior(normal(0.15, 0.1), class = Intercept),
+  prior(normal(0, 0.15), class = b)
+)
+
+# Fit Model M1
+fit_m1 <- brm(formula = nCross ~ 1 + s.length,
+              data = df_crossings,
+              family = poisson(link = "log"),
+              prior = priors_m1,
+              chains = 4,
+              cores = 4,
+              iter = 2000,
+              warmup = 1000,
+              seed = 123)
+
+# Priors for M2
+# All three beta coefficients use the exact same Normal(0, 0.15),
+priors_m2 <- c(
+  prior(normal(0.15, 0.1), class = Intercept),
+  prior(normal(0, 0.15), class = b) 
+)
+
+# Fit Model M2
+fit_m2 <- brm(formula = nCross ~ 1 + s.length + is_german + s.length:is_german,
+              data = df_crossings,
+              family = poisson(link = "log"),
+              prior = priors_m2,
+              chains = 4,
+              cores = 4,
+              iter = 2000,
+              warmup = 1000,
+              seed = 123)
+
+summary(fit_m1)
+
+summary(fit_m2)
+
+plot(fit_m2)
+```
+
+---
+
+## Exercise 2.4 Quantify evidence for the models M1 and M2 using k-fold cross-validation.
+
+Model M1 (language-independent crossing rate) versus Model M2 (language-dependent crossing rate) using $k$-fold cross-validation ($k=5$). 
+
+First, we will visualize the average rate of crossings as a function of sentence length for both English and German using the code provided as sample code.
+
+```{r , include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+```
+
+```{r}
+observed <- read.table("crossings.csv", sep=",", header=TRUE)
+
+# Visualize average rate of crossings
+observed %>% 
+  group_by(Language, s.length) %>%
+  summarise(mean.crossings = mean(nCross), .groups = 'drop') %>%
+  ggplot(aes(x=s.length, y=mean.crossings, group=Language, color=Language)) +
+  geom_point() + 
+  geom_line() +
+  theme_minimal() +
+  labs(title = "Average Crossings by Sentence Length and Language",
+       x = "Sentence Length",
+       y = "Mean Crossings")
+
+# Code/center the predictors
+observed$s.length <- observed$s.length - mean(observed$s.length)
+observed$lang <- ifelse(observed$Language == "German", 1, 0)
+
+# These two vectors will store log predictive densities in each fold
+lpds.m1 <- c()
+lpds.m2 <- c()
+untested <- observed
+
+for(k in 1:5){
+  
+  # Prepare test data and training data
+  ytest <- sample_n(untested, size = nrow(observed)/5) 
+  ytrain <- setdiff(observed, ytest) 
+  untested <- setdiff(untested, ytest)
+  
+  # Fit Models M1 and M2 on training data
+  fit.m1 <- brm(nCross ~ 1 + s.length,
+                data = ytrain,
+                family = poisson(link = "log"),
+                prior = c(prior(normal(0.15, 0.1), class = Intercept),
+                          prior(normal(0, 0.15), class = b)),
+                cores = 4,
+                seed = 123)
+  
+  fit.m2 <- brm(nCross ~ 1 + s.length + lang + s.length*lang,
+                data = ytrain,
+                family = poisson(link = "log"),
+                prior = c(prior(normal(0.15, 0.1), class = Intercept),
+                          prior(normal(0, 0.15), class = b)),
+                cores = 4,
+                seed = 123)
+  
+  # Retrieve posterior samples
+  post.m1 <- posterior_samples(fit.m1)
+  post.m2 <- posterior_samples(fit.m2)
+  
+  # Calculate log pointwise predictive density using test data
+  lppd.m1 <- 0
+  lppd.m2 <- 0
+  
+  for(i in 1:nrow(ytest)){
+    
+    lpd_im1 <- log(mean(dpois(ytest[i,]$nCross,
+                lambda = exp(post.m1[,1] + 
+                post.m1[,2]*ytest[i,]$s.length)
+                )))
+    lppd.m1 <- lppd.m1 + lpd_im1
+    
+    lpd_im2 <- log(mean(dpois(ytest[i,]$nCross,
+                lambda = exp(post.m2[,1] + 
+                post.m2[,2]*ytest[i,]$s.length +
+                post.m2[,3]*ytest[i,]$lang +
+                post.m2[,4]*ytest[i,]$s.length*ytest[i,]$lang)
+                )))
+    lppd.m2 <- lppd.m2 + lpd_im2
+  }
+  
+  lpds.m1 <- c(lpds.m1, lppd.m1)
+  lpds.m2 <- c(lpds.m2, lppd.m2)
+}
+
+# Predictive accuracy of model M1
+elpd.m1 <- sum(lpds.m1)   
+
+# Predictive accuracy of model M2
+elpd.m2 <- sum(lpds.m2)
+
+# Evidence in favor of M2 over M1
+difference_elpd <- elpd.m2 - elpd.m1
+
+# Final Results
+cat(" ELPD for Model M1:", elpd.m1, "\n",
+    "ELPD for Model M2:", elpd.m2, "\n",
+    "Difference in ELPD (M2 - M1):", difference_elpd, "\n")
+
+```
+
+---

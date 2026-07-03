@@ -1,0 +1,661 @@
+---
+title: "Assignment 04 Solutions"
+author: "Anurag Patel (240155)"
+output: 
+  pdf_document:
+    latex_engine: xelatex
+---
+
+# 1. Estimating the posterior distribution using different computational methods
+
+## The Lexical-Access Model
+
+**Likelihood assumption:**
+
+$$rt_i \sim \begin{cases} \text{Lognormal}(\mu_i, \sigma) & \text{if } Z_i = 1 \\ \text{Lognormal}(\gamma, \sigma) & \text{if } Z_i = 0 \end{cases}$$
+
+where 
+$$Z_i \sim \text{Bernoulli}(\theta)$$ and $$\mu_i = \alpha + \beta \cdot \text{frequency}_i$$.
+
+**Likelihood Function:**
+
+$$L(\theta, \alpha, \beta, \gamma, \sigma | rt_i) = \theta \cdot \text{dlnorm}(rt_i, \alpha + \beta \cdot \text{frequency}_i, \sigma) + (1 - \theta) \cdot \text{dlnorm}(rt_i, \gamma, \sigma)$$
+
+**Prior assumptions:**
+
+-   $\sigma = 0.4$
+-   $\alpha = 6$
+-   $\beta \sim \text{Normal}(0, 0.5)$
+-   $\gamma \sim \text{Normal}(5, 0.5)$
+-   $\theta \sim \text{Beta}(70, 30)$
+
+## Exercise 1: Importance Sampling
+
+Importance sampling to draw samples from the posterior distribution of $\beta$, $\gamma$, and $\theta$.
+
+```{r, echo=TRUE}
+# Dataset
+data <- read.table("word-recognition.csv", 
+                  sep=",", header=TRUE)[,-1]
+
+# Parameters
+sigma <- 0.4
+alpha <- 6
+
+# Number of samples
+N <- 10000 
+
+# Draw N samples from proposal densities 
+# Using the priors themselves as our reasonable proposal densities
+beta_prop <- rnorm(N, mean = 0, sd = 0.5)
+gamma_prop <- rnorm(N, mean = 5, sd = 0.5)
+theta_prop <- rbeta(N, shape1 = 70, shape2 = 30)
+
+# Store proposals in a dataframe
+proposals <- data.frame(beta = beta_prop, gamma = gamma_prop, theta = theta_prop)
+
+# Vectors to store computed values
+likelihood <- numeric(N)
+prior <- numeric(N)
+prop_dens <- numeric(N)
+
+# likelihood, prior, and proposal density for each sample
+for(i in 1:N) {
+  
+  # Current proposed parameters
+  b <- proposals$beta[i]
+  g <- proposals$gamma[i]
+  t <- proposals$theta[i]
+  
+  # mu_i for all observations based on word frequency
+  mu_i <- alpha + b * data$frequency
+  
+  # likelihood of each observation under the mixture model
+  lkl_i <- t * dlnorm(data$rt, meanlog = mu_i, sdlog = sigma) + 
+           (1 - t) * dlnorm(data$rt, meanlog = g, sdlog = sigma)
+  
+  # Joint likelihood is the product of individual likelihoods
+  likelihood[i] <- prod(lkl_i)
+  
+  # Joint prior density
+  prior[i] <- dnorm(b, 0, 0.5) * dnorm(g, 5, 0.5) * dbeta(t, 70, 30)
+  
+  # Joint proposal density (matches the prior here)
+  prop_dens[i] <- dnorm(b, 0, 0.5) * dnorm(g, 5, 0.5) * dbeta(t, 70, 30)
+}
+
+# Weights
+weights <- (likelihood * prior) / prop_dens
+
+# Select N/2 samples based on their weights
+# Sample row indices so that beta, gamma, and theta are paired together
+sampled_indices <- sample(1:N, size = N/2, replace = TRUE, prob = weights)
+
+# The final posterior samples
+post_samples <- proposals[sampled_indices, ]
+
+head(post_samples)
+```
+
+## Exercise 2: Markov Chain Monte Carlo (MCMC)
+
+The Markov chain Monte Carlo method to estimate the posterior distribution of $\beta$, $\gamma$, and $\theta$.
+
+```{r, echo=TRUE, message=FALSE, warning=FALSE}
+library(truncnorm)
+
+# Metropolis-Hastings MCMC Sampler
+mcmc_sampler <- function(data, step_beta, step_gamma, step_theta, nsamp = 10000) {
+  
+  # Initialize chains
+  beta_chain <- rep(NA, nsamp)
+  gamma_chain <- rep(NA, nsamp)
+  theta_chain <- rep(NA, nsamp)
+  reject <- 0
+  
+  # Initialization with random draws from the priors
+  beta_chain[1] <- rnorm(1, 0, 0.5)
+  gamma_chain[1] <- rnorm(1, 5, 0.5)
+  theta_chain[1] <- rbeta(1, 70, 30)
+  
+  i <- 1
+  
+  while(i < nsamp) {
+    # Generate proposals
+    prop_beta <- rnorm(1, mean = beta_chain[i], sd = step_beta)
+    prop_gamma <- rnorm(1, mean = gamma_chain[i], sd = step_gamma)
+    prop_theta <- rtruncnorm(1, a = 0, b = 1, mean = theta_chain[i], sd = step_theta)
+    
+    # Calculate for PROPOSAL
+    mu_i_prop <- alpha + prop_beta * data$frequency
+    lkl_i_prop <- prop_theta * dlnorm(data$rt, meanlog = mu_i_prop, sdlog = sigma) + 
+                 (1 - prop_theta) * dlnorm(data$rt, meanlog = prop_gamma, sdlog = sigma)
+    
+    log_lkl_prop <- sum(log(lkl_i_prop))
+    
+    log_prior_prop <- dnorm(prop_beta, 0, 0.5, log = TRUE) + 
+                      dnorm(prop_gamma, 5, 0.5, log = TRUE) + 
+                      dbeta(prop_theta, 70, 30, log = TRUE)
+                      
+    # Backward density for theta (beta/gamma cancel out as they are symmetric)
+    log_backward_density <- log(dtruncnorm(theta_chain[i], a=0, b=1, 
+                                           mean=prop_theta, sd=step_theta))
+    
+    # Calculate for CURRENT
+    mu_i_curr <- alpha + beta_chain[i] * data$frequency
+    lkl_i_curr <- theta_chain[i] * dlnorm(data$rt, meanlog = mu_i_curr, sdlog = sigma) + 
+                 (1 - theta_chain[i]) * dlnorm(data$rt, meanlog = gamma_chain[i], sdlog = sigma)
+                 
+    log_lkl_curr <- sum(log(lkl_i_curr))
+    
+    log_prior_curr <- dnorm(beta_chain[i], 0, 0.5, log = TRUE) + 
+                      dnorm(gamma_chain[i], 5, 0.5, log = TRUE) + 
+                      dbeta(theta_chain[i], 70, 30, log = TRUE)
+                      
+    # Forward density for theta
+    log_forward_density <- log(dtruncnorm(prop_theta, a=0, b=1, 
+                                          mean=theta_chain[i], sd=step_theta))
+    
+    # Calculate log-acceptance ratio (H)
+    H <- exp((log_lkl_prop + log_prior_prop + log_backward_density) - 
+             (log_lkl_curr + log_prior_curr + log_forward_density))
+             
+    astr <- runif(1, 0, 1)
+    
+    if(astr < min(1, H) && !is.na(H)) {
+      # Accept proposal
+      beta_chain[i+1] <- prop_beta
+      gamma_chain[i+1] <- prop_gamma
+      theta_chain[i+1] <- prop_theta
+      i <- i + 1
+    } else {
+      # Reject and stay at current state (handled implicitly by rejection counter in this 
+      # structure, but standard MH requires recording the current state again. To keep it 
+      # progressing uniquely per step, we just count rejections).
+      reject <- reject + 1
+    }
+  }
+  
+  return(list(beta = beta_chain,
+              gamma = gamma_chain,
+              theta = theta_chain,
+              reject = reject))
+}
+
+# Run the chain
+chain_results <- mcmc_sampler(data,
+                              step_beta = 0.05,
+                              step_gamma = 0.05,
+                              step_theta = 0.05,
+                              nsamp = 5000)
+
+# Calculate Rejection Rate
+nsamp <- 5000
+rejection_count <- chain_results$reject
+rate <- (rejection_count / (nsamp + rejection_count)) * 100
+cat("Rejection Rate:", round(rate, 2), "%\n")
+
+# Store results in a Dataframe
+# Discarding first 1000 as burn-in
+burn_in <- 1000
+post_mcmc <- data.frame(
+  sample = 1:(nsamp - burn_in),
+  beta = chain_results$beta[(burn_in + 1):nsamp],
+  gamma = chain_results$gamma[(burn_in + 1):nsamp],
+  theta = chain_results$theta[(burn_in + 1):nsamp]
+)
+
+# The posterior distributions
+head(post_mcmc)
+```
+
+
+## Exercise 3: Graphical Comparison of Posterior Distributions
+
+Graphically compare the posterior distributions of $\beta$ obtained using:
+
+• Importance sampling
+
+• Markov chain Monte Carlo
+
+```{r, echo=TRUE, warning=FALSE, message=FALSE, fig.width=7, fig.height=5}
+library(ggplot2)
+
+# Combined DataFrame for the beta parameter
+# Beta from Importance Sampling
+df_is <- data.frame(
+  beta_val = post_samples$beta,
+  Method = "Importance Sampling"
+)
+
+# Beta from MCMC
+df_mcmc <- data.frame(
+  beta_val = post_mcmc$beta,
+  Method = "Markov chain Monte Carlo (MCMC)"
+)
+
+# Combine both dataFrames
+df_plot <- rbind(df_is, df_mcmc)
+
+# Plot
+ggplot(df_plot, aes(x = beta_val, fill = Method, color = Method)) +
+  geom_density(alpha = 0.5, size = 1) +
+  theme_minimal() +
+  labs(
+    title = expression(paste("Comparison of Posterior Distributions for ", beta)),
+    subtitle = "Importance Sampling vs. MCMC",
+    x = expression(beta),
+    y = "Density"
+  ) +
+  theme(
+    legend.position = "bottom",
+    plot.title = element_text(hjust = 0.5, face = "bold"),
+    plot.subtitle = element_text(hjust = 0.5)
+  ) +
+  # Add a vertical dashed line at 0 to check if the effect is negative (as hypothesized)
+  geom_vline(xintercept = 0, linetype = "dashed", color = "black")
+```
+
+## Exercise 4: Hypothesis Testing
+
+Does the data support the lexical-access theory’s prediction?
+
+**Answer :**
+According to our model, the mean reaction time on the log scale is $\mu_i = \alpha + \beta \cdot \text{frequency}_i$. 
+Since high-frequency words are coded as $1$ and low-frequency words as $0$, the expected reaction time for high-frequency words is dictated by $\alpha + \beta$, while low-frequency words are dictated by $\alpha$. 
+If high-frequency words are recognized faster, then $\beta$ must be **negative**. 
+
+To test this, we will calculate the proportion of our posterior samples (from the MCMC method) where $\beta < 0$, as well as compute the 95% Credible Interval.
+
+```{r, echo=TRUE}
+# Calculate the probability that beta is negative
+prob_beta_negative <- mean(post_mcmc$beta < 0)
+
+# Calculate the 95% Credible Interval for beta
+ci_95 <- quantile(post_mcmc$beta, probs = c(0.025, 0.975))
+
+# Print results
+cat(" Probability that beta is negative:", round(prob_beta_negative * 100, 2), "%\n",
+    "95% Credible Interval for beta: [", round(ci_95[1], 4), ",", round(ci_95[2], 4), "]\n")
+```
+
+**Conclusion:**
+
+Based on the posterior distribution obtained via MCMC, the probability that the $\beta$ parameter is negative is only **`r round(prob_beta_negative * 100, 2)`%**. Furthermore, the 95% credible interval for $\beta$ is **[`r round(ci_95[1], 4)`, `r round(ci_95[2], 4)`]**, which is predominantly positive.
+
+The lexical-access theory predicts that high-frequency words should be recognized faster. This means the $\beta$ parameter needs to be negative. However, because the estimated probability of $\beta$ being negative is extremely low, the presence of a high-frequency word does *not* appear to reduce the reaction time. 
+
+Therefore, **the data does not support the lexical-access theory's prediction.**
+
+## Exercise 5: Interpretation of the $\theta$ Parameter
+
+What does the estimate of the $\theta$ parameter tell you?
+
+```{r, echo=TRUE}
+# Calculate the mean estimate for theta
+theta_mean <- mean(post_mcmc$theta)
+
+# Calculate the 95% Credible Interval for theta
+theta_ci <- quantile(post_mcmc$theta, probs = c(0.025, 0.975))
+
+# Print results
+cat(" Mean estimate of theta:", round(theta_mean, 4), "\n",
+"95% Credible Interval for theta: [", round(theta_ci[1], 4), ",", round(theta_ci[2], 4), "]\n")
+```
+
+**Conclusion:**
+
+In the Lexical-access model, $\theta$ represents the probability that the participant is actively engaged and attentive rather than just guessing. 
+
+Our estimated mean for $\theta$ is **`r round(theta_mean, 4)`** with a 95% Credible Interval of **[`r round(theta_ci[1], 4)`, `r round(theta_ci[2], 4)`]**. 
+
+This tells us that the participant was actively engaged for roughly **`r round(theta_mean * 100, 1)`%** of the trials. While they were attentive for the majority of the experiment, they were likely distracted or guessing on over a quarter of the trials, indicating moderate but not perfect engagement.
+
+---
+
+# 2. Hamiltonian Monte Carlo
+
+**Data Generation & Model Setup**
+
+```{r, echo=TRUE}
+set.seed(123)
+
+# Generate Data
+true_mu <- 800
+true_var <- 100 # sigma^2
+y <- rnorm(500, mean = true_mu, sd = sqrt(true_var))
+hist(y, main="Histogram of Simulated Data (y)", xlab="y")
+
+# Fixed hyper-parameters based on priors
+n <- length(y)
+m <- 1000
+s <- 100
+a <- 10
+b <- 2
+
+# Gradient function
+gradient <- function(mu, sigma, y, n, m, s, a, b){
+  grad_mu <- (((n*mu)-sum(y))/(sigma^2))+((mu-m)/(s^2))
+  grad_sigma <- (n/sigma)-(sum((y-mu)^2)/(sigma^3))+((sigma-a)/(b^2))
+  return(c(grad_mu, grad_sigma))
+}
+
+# Potential energy function
+V <- function(mu, sigma, y, n, m, s, a, b){
+  nlpd <- -(sum(dnorm(y, mu, sigma, log=T)) + 
+            dnorm(mu, m, s, log=T) + 
+            dnorm(sigma, a, b, log=T))
+  return(nlpd)
+}
+
+# HMC sampler
+HMC <- function(y, n, m, s, a, b, step, L, initial_q, nsamp, nburn){
+  mu_chain <- rep(NA, nsamp)
+  sigma_chain <- rep(NA, nsamp)
+  reject <- 0
+  
+  # Initialization of Markov chain
+  mu_chain[1] <- initial_q[1]
+  sigma_chain[1] <- initial_q[2]
+  
+  # Evolution of Markov chain
+  i <- 1
+  while(i < nsamp){
+    q <- c(mu_chain[i], sigma_chain[i]) # Current position of the particle
+    p <- rnorm(length(q), 0, 1) # Generate random momentum at the current position
+    
+    current_q <- q
+    current_p <- p
+    current_V = V(current_q[1], current_q[2], y, n, m, s, a, b) # Current potential energy
+    current_T = sum(current_p^2)/2 # Current kinetic energy
+    
+    # Take L leapfrog steps
+    for(l in 1:L){
+      # Change in momentum in 'step/2' time
+      p <- p - ((step/2)*gradient(q[1], q[2], y, n, m, s, a, b)) 
+      # Change in position in 'step' time
+      q <- q + step*p
+      # Change in momentum in 'step/2' time
+      p <- p - ((step/2)*gradient(q[1], q[2], y, n, m, s, a, b))
+    }
+    
+    proposed_q <- q
+    proposed_p <- p
+    proposed_V = V(proposed_q[1], proposed_q[2], y, n, m, s, a, b) # Proposed potential energy
+    proposed_T = sum(proposed_p^2)/2 # Proposed kinetic energy
+    
+    accept.prob <- min(1, exp(current_V+current_T-proposed_V-proposed_T))
+    
+    # Accept/reject the proposed position q 
+    if(accept.prob > runif(1,0,1)){
+      mu_chain[i+1] <- proposed_q[1]
+      sigma_chain[i+1] <- proposed_q[2]
+      i <- i+1
+    } else {
+      reject <- reject+1
+    }
+  }
+  
+  posteriors <- data.frame(mu_chain, sigma_chain)[-(1:nburn),]
+  posteriors$sample_id <- 1:nrow(posteriors)
+  
+  return(posteriors)
+}
+```
+
+
+## Exercise 2.1: Estimating Posteriors using HMC
+
+Run HMC sampler with specific parameters and plot the posterior for $\mu$ and $\sigma$.
+
+```{r, echo=TRUE, fig.width=8, fig.height=4, warning=FALSE, message=FALSE}
+library(ggplot2)
+library(reshape2)
+
+# Run the HMC sampler using the provided parameters
+df.posterior <- HMC(y = y, n = length(y),               # data
+                    m = 1000, s = 20, a = 10, b = 2,    # priors
+                    step = 0.02,                        # step-size
+                    L = 12,                             # no. of leapfrog steps
+                    initial_q = c(1000, 11),            # Chain initialization 
+                    nsamp = 6000,                       # total number of samples
+                    nburn = 2000)                       # number of burn-in samples
+
+# Plotting the Posterior Density
+# Melting the dataframe to make it compatible with ggplot faceting
+df_melt_density <- melt(df.posterior[, c("mu_chain", "sigma_chain")])
+
+ggplot(df_melt_density, aes(x = value, fill = variable)) +
+  geom_density(alpha = 0.6) +
+  facet_wrap(~variable, scales = "free") +
+  theme_minimal() +
+  labs(title = expression(paste("Posterior Distributions for ", mu, " and ", sigma)),
+       x = "Parameter Value",
+       y = "Density") +
+  scale_fill_manual(values = c("mu_chain" = "steelblue", "sigma_chain" = "coral")) +
+  theme(legend.position = "none")
+
+# Plotting the Trace (Chain Mixing)
+# Melting the dataframe including the sample_id
+df_melt_trace <- melt(df.posterior, id.vars = "sample_id")
+
+ggplot(df_melt_trace, aes(x = sample_id, y = value, color = variable)) +
+  geom_line(alpha = 0.7) +
+  facet_wrap(~variable, scales = "free_y", nrow = 2) +
+  theme_minimal() +
+  labs(title = "Trace Plots of the HMC Chains (Post Burn-in)",
+       x = "Sample ID",
+       y = "Parameter Value") +
+  scale_color_manual(values = c("mu_chain" = "steelblue", "sigma_chain" = "coral")) +
+  theme(legend.position = "none")
+```
+
+## Exercise 2.2: Posterior Sensitivity to Sample Size
+
+Check posterior sensitivity to the total number of samples 
+
+• nsamp = 100
+
+• nsamp = 1000
+
+• nsamp = 6000
+
+and observe how the posteriors change.
+
+```{r, echo=TRUE, fig.width=8, fig.height=5, warning=FALSE, message=FALSE}
+# Define the sample sizes to test
+sample_sizes <- c(100, 1000, 6000)
+
+# Dataframe to store results
+all_posteriors <- data.frame()
+
+# Loop through each sample size, run HMC, and bind the results
+set.seed(123) 
+for(n_s in sample_sizes) {
+  
+  # Calculate burn-in (nsamp / 3)
+  n_b <- floor(n_s / 3)
+  
+  cat("Running HMC for nsamp =", n_s, "with nburn =", n_b, "...\n")
+  
+  # Run HMC sampler
+  temp_post <- HMC(y = y, n = length(y), 
+                   m = 1000, s = 20, a = 10, b = 2,
+                   step = 0.02, L = 12,
+                   initial_q = c(1000, 11),
+                   nsamp = n_s, nburn = n_b)
+  
+  # Tag the data with the current sample size
+  temp_post$Sample_Size <- as.factor(n_s)
+  
+  # Append to the dataframe storing results
+  all_posteriors <- rbind(all_posteriors, temp_post)
+}
+
+# Plotting the Comparison
+# Melt the dataframe for ggplot faceting
+df_melt_comp <- melt(all_posteriors, id.vars = c("sample_id", "Sample_Size"))
+
+# Create overlaid density plots
+ggplot(df_melt_comp, aes(x = value, fill = Sample_Size, color = Sample_Size)) +
+  geom_density(alpha = 0.4, size = 0.8) +
+  facet_wrap(~variable, scales = "free", labeller = as_labeller(c(mu_chain = "Posterior for Mu", sigma_chain = "Posterior for Sigma"))) +
+  theme_minimal() +
+  labs(title = "Sensitivity of Posterior Distributions to Total Samples (nsamp)",
+       x = "Parameter Value",
+       y = "Density",
+       fill = "Total Samples",
+       color = "Total Samples") +
+  theme(legend.position = "bottom",
+        plot.title = element_text(hjust = 0.5, face = "bold"))
+```
+
+## Exercise 2.3: Posterior Sensitivity to Step Size
+
+Estimate and compare the posteriors obtained when the step-size parameter is varied 
+
+• step = 0.001
+
+• step = 0.005
+
+• step = 0.02
+
+
+```{r, echo=TRUE, fig.width=8, fig.height=7, warning=FALSE, message=FALSE}
+library(gridExtra)
+
+# Define the step sizes to test
+step_sizes <- c(0.001, 0.005, 0.02)
+
+# Dataframe to store results
+all_posteriors_step <- data.frame()
+
+# Loop through each step size, run HMC, and bind the results
+set.seed(123) 
+for(s_size in step_sizes) {
+  
+  cat("\nRunning HMC for step-size =", s_size, "...\n")
+  
+  # Run HMC sampler
+  temp_post <- HMC(y = y, n = length(y), 
+                   m = 1000, s = 20, a = 10, b = 2,
+                   step = s_size, L = 12,
+                   initial_q = c(1000, 11),
+                   nsamp = 6000, nburn = 2000)
+  
+  # Tag the data with the current step size
+  temp_post$Step_Size <- as.factor(s_size)
+  
+  # Append to the dataframe storing results
+  all_posteriors_step <- rbind(all_posteriors_step, temp_post)
+}
+
+# Plotting the Comparison: Density and Trace Plots
+# Melt the dataframe for plotting
+df_melt_step <- melt(all_posteriors_step, id.vars = c("sample_id", "Step_Size"))
+
+# Density Plot Comparison
+p1 <- ggplot(df_melt_step, aes(x = value, fill = Step_Size, color = Step_Size)) +
+  geom_density(alpha = 0.4, linewidth = 0.8) +
+  facet_wrap(~variable, scales = "free", labeller = as_labeller(c(mu_chain = "Posterior for Mu", sigma_chain = "Posterior for Sigma"))) +
+  theme_minimal() +
+  labs(title = "Posterior Density: Sensitivity to Step Size",
+       x = "Parameter Value", y = "Density", fill = "Step Size", color = "Step Size") +
+  theme(legend.position = "bottom")
+
+# Trace Plot Comparison
+p2 <- ggplot(df_melt_step, aes(x = sample_id, y = value, color = Step_Size)) +
+  geom_line(alpha = 0.6) +
+  facet_grid(Step_Size ~ variable, scales = "free_y") +
+  theme_minimal() +
+  labs(title = "Trace Plots: Mixing Behavior across Step Sizes",
+       x = "Sample ID (Post Burn-in)", y = "Value") +
+  theme(legend.position = "none")
+
+# Display both plots
+grid.arrange(p1, p2, ncol = 1)
+```
+
+## Exercise 2.4: Visual Inspection of Chains
+
+Visually inspect the mu and sigma chains obtained in the previous exercise. Do you find anything problematic?
+
+**Answer:**
+
+Yes, visual inspection of both the density and trace plots reveals severe problems with convergence and mixing, particularly for the smaller step sizes.
+
+1. **`step = 0.001` (Red): Complete Failure to Mix**
+   * **Trace Plot:** The chain shows a perfectly flat, straight line stuck at the initialization value ($\mu = 1000$). This indicates the step size is so infinitesimally small that the sampler is either rejecting all proposed moves or taking microscopic steps that fail to explore the parameter space.
+   * **Density Plot:** Because the chain is stuck at its starting point, the resulting density plot is incorrectly clustered far away from the true mean (around 1000 instead of 800).
+
+2. **`step = 0.005` (Green): Severe Autocorrelation and Non-Convergence**
+   * **Trace Plot:** Instead of a stationary "fuzzy caterpillar" bouncing around a central mean, this chain shows a slow, sluggish downward drift. It is trying to move from the starting point of 1000 toward the true mean (~800), but it is moving so slowly that even after the burn-in period, it still has not converged.
+   * **Density Plot:** The density curve is almost completely flat and smeared across the x-axis, confirming that it has not settled into a high-probability region.
+
+3. **`step = 0.02` (Blue): Proper Convergence (but visually compressed)**
+   * **Density Plot:** This chain successfully found the true posterior distribution, showing a sharp, massive spike precisely at the correct target ($\mu \approx 800$ and $\sigma \approx 10$).
+   * **Trace Plot:** While this chain has successfully reached the correct target area, it appears visually flat in the trace plot. This is an artifact of the y-axis scaling: because the failed chains (`0.001` and `0.005`) are stuck up near 1000, the y-axis is stretched to accommodate a massive range. The true variance of the posterior is too small to be seen on this massive scale, making a healthy chain look like a straight line.
+
+**Conclusion:** The primary problem is that step sizes of 0.001 and 0.005 are vastly insufficient for this model. They lead to chains that either get completely stuck at their initialization points or drift too slowly to converge, resulting in entirely invalid posterior density estimates.
+
+## Exercise 2.5: Prior Sensitivity for $\mu$
+
+Estimate and compare the posterior distribution of $\mu$ under five different prior assumptions to check for prior sensitivity.
+
+```{r, echo=TRUE, fig.width=8, fig.height=5, warning=FALSE, message=FALSE}
+# Define the prior parameter pairs to test
+priors_to_test <- data.frame(
+  m_val = c(400, 400, 1000, 1000, 1000),
+  s_val = c(5, 20, 5, 20, 100)
+)
+
+# dataframe to store results
+all_posteriors_prior <- data.frame()
+
+# Loop through each prior combination, run HMC, and bind the results
+set.seed(123) 
+for(i in 1:nrow(priors_to_test)) {
+  m_curr <- priors_to_test$m_val[i]
+  s_curr <- priors_to_test$s_val[i]
+  
+  cat("Running HMC for Prior: m =", m_curr, " s =", s_curr, "...\n")
+  
+  # Create a descriptive label for the plot legend
+  prior_label <- paste0("m=", m_curr, ", s=", s_curr)
+  
+  # Run HMC sampler
+  temp_post <- HMC(y = y, n = length(y), 
+                   m = m_curr, s = s_curr, a = 10, b = 2,
+                   step = 0.02, L = 12,
+                   initial_q = c(1000, 11),
+                   nsamp = 6000, nburn = 2000)
+  
+  # only need to compare mu
+  temp_df <- data.frame(
+    mu_val = temp_post$mu_chain,
+    Prior = prior_label
+  )
+  
+  # Append to the dataframe storing results
+  all_posteriors_prior <- rbind(all_posteriors_prior, temp_df)
+}
+
+# Plotting the Comparison
+# Ensure the factor levels are ordered nicely for the legend
+all_posteriors_prior$Prior <- factor(all_posteriors_prior$Prior, 
+                                     levels = c("m=400, s=5", "m=400, s=20", 
+                                                "m=1000, s=5", "m=1000, s=20", 
+                                                "m=1000, s=100"))
+
+ggplot(all_posteriors_prior, aes(x = mu_val, fill = Prior, color = Prior)) +
+  geom_density(alpha = 0.4, size = 0.8) +
+  theme_minimal() +
+  labs(title = expression(paste("Prior Sensitivity of Posterior for ", mu)),
+       subtitle = expression(paste("True data mean is approx 800 (N = 500)")),
+       x = expression(mu),
+       y = "Density") +
+  theme(legend.position = "bottom") +
+  # A vertical dashed line at the true mean of the data for reference
+  geom_vline(xintercept = mean(y), linetype = "dashed", color = "black")
+```
+---

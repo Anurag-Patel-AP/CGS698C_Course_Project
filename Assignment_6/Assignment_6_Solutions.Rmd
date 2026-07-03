@@ -1,0 +1,358 @@
+---
+title: "Assignment 06 Solutions"
+author: "Anurag Patel (240155)"
+output: 
+  pdf_document:
+    latex_engine: xelatex
+---
+
+# Part 1: Information-theoretic measures and cross-validation
+
+## Exercise 1.1: Posterior Distribution of $\theta$
+
+Given $N = 10$ observations where 
+$$y_i \sim \text{Binomial}(n = 20, \theta)$$ 
+$$\theta \sim \text{Beta}(\alpha, \beta)$$
+The posterior distribution follows
+$$\theta | y \sim \text{Beta}\left(\alpha + \sum_{i=1}^{N} y_i, \beta + nN - \sum_{i=1}^{N} y_i\right)$$
+
+### Given data:
+-   $n = 20$
+-   $N = 10$
+-   Total observed successes, $\sum y_i = 134$
+-   Total failures, $nN - \sum y_i = 200 - 134 = 66$
+
+### Model 1: 
+-   Prior: $\text{Beta}(6, 6)$
+-   Posterior: $\text{Beta}(6 + 134, 6 + 66) = \text{Beta}(140, 72)$
+
+### Model 2:
+-   Prior: $\text{Beta}(20, 60)$
+-   Posterior: $\text{Beta}(20 + 134, 60 + 66) = \text{Beta}(154, 126)$
+
+```{r warning=FALSE}
+
+library(ggplot2)
+
+# Data
+y <- c(10, 15, 15, 14, 14, 14, 13, 11, 12, 16)
+n <- 20
+N <- length(y)
+sum_y <- sum(y)
+total_failures <- (n * N) - sum_y
+
+# Model 1 Parameters
+alpha_prior_1 <- 6
+beta_prior_1 <- 6
+alpha_post_1 <- alpha_prior_1 + sum_y
+beta_post_1 <- beta_prior_1 + total_failures
+
+# Model 2 Parameters
+alpha_prior_2 <- 20
+beta_prior_2 <- 60
+alpha_post_2 <- alpha_prior_2 + sum_y
+beta_post_2 <- beta_prior_2 + total_failures
+
+# Generated theta values
+theta <- seq(0, 1, length.out = 1000)
+
+# Calculate probability densities for both posteriors
+density_m1 <- dbeta(theta, alpha_post_1, beta_post_1)
+density_m2 <- dbeta(theta, alpha_post_2, beta_post_2)
+
+# Data frame for plotting
+plot_data <- data.frame(
+  theta = rep(theta, 2),
+  density = c(density_m1, density_m2),
+  Model = factor(rep(c(sprintf("Model 1 Posterior (Beta(%d, %d))", 
+                               alpha_post_1, beta_post_1), 
+                       sprintf("Model 2 Posterior (Beta(%d, %d))", 
+                               alpha_post_2, beta_post_2)), 
+                     each = length(theta)))
+)
+
+# Plot the posterior distributions
+ggplot(plot_data, aes(x = theta, y = density, color = Model, fill = Model)) +
+  geom_line(linewidth = 1) +
+  geom_area(alpha = 0.3, position = "identity") +
+  scale_color_manual(values = c("#1f78b4", "#e31a1c")) +
+  scale_fill_manual(values = c("#1f78b4", "#e31a1c")) +
+  labs(title = expression("Posterior Distributions of Parameter " * theta),
+       x = expression(theta),
+       y = "Density") +
+  theme_minimal() +
+  theme(legend.position = "bottom",
+        legend.title = element_blank(),
+        text = element_text(size = 12)) +
+  # Zoom in where density is concentrated
+  coord_cartesian(xlim = c(0.4, 0.8))
+```
+
+## Exercise 1.2: Compute Log Pointwise Predictive Density (lppd)
+
+The lppd measures predictive accuracy by averaging the likelihood of each data point over $S$ samples drawn from the posterior:
+$$lppd = \sum_{i=1}^{N} \log \left( \frac{1}{S} \sum_{j=1}^{S} p(y_i | \theta_j) \right)$$
+where $$\theta_j \sim \hat{p}(\theta|y)$$
+
+Draw $S = 10,000$ samples from the updated Beta posteriors to compute the lppd for each model.
+
+```{r}
+S <- 10000 
+set.seed(42)
+
+# Draw samples from posterior 
+post_samples_m1 <- rbeta(S, 140, 72)   # Model 1: Beta(140, 72)
+post_samples_m2 <- rbeta(S, 154, 126)  # Model 2: Beta(154, 126)
+
+# Compute lppd
+lppd_m1 <- 0
+lppd_m2 <- 0
+
+for (i in 1:N) {
+  # LPD for Model 1
+  lpd_i_m1 <- log(mean(dbinom(y[i], size = n, prob = post_samples_m1)))
+  lppd_m1 <- lppd_m1 + lpd_i_m1
+  
+  # LPD for Model 2
+  lpd_i_m2 <- log(mean(dbinom(y[i], size = n, prob = post_samples_m2)))
+  lppd_m2 <- lppd_m2 + lpd_i_m2
+}
+
+# Results
+cat(" Model 1 lppd:", lppd_m1, "\n",
+    "Model 2 lppd:", lppd_m2, "\n")
+```
+
+## Exercise 1.3: Calculate In-Sample Deviance
+
+```{r deviance_computation}
+# In-sample deviance = -2 * lppd
+deviance_m1 <- -2 * lppd_m1
+deviance_m2 <- -2 * lppd_m2
+
+cat(" Model 1 In-Sample Deviance:", deviance_m1, "\n",
+    "Model 2 In-Sample Deviance:", deviance_m2, "\n")
+```
+
+### Explanation
+
+This is called "**in-sample deviance**" because we are evaluating the model's predictive accuracy using the exact same data that we used to fit the model (train it). This approach is problematic because it introduces the risk of **overfitting**; the deviance tells us how well the model fits the current data, but it does not reliably indicate that how well the model will perform when predicting new and unseen data.
+
+## Exercise 1.4: Model Fit Based on In-Sample Deviance
+
+The model with the **lower in-sample deviance** is considered a better fit to the observed data. 
+
+```{r model_comparison}
+# Compare the deviances
+if (deviance_m1 < deviance_m2) {
+  cat("Model 1 is a better fit to the data.\n")
+  cat("Reason: Model 1 Deviance (", deviance_m1, ") < Model 2 Deviance (", deviance_m2)
+} else {
+  cat("Model 2 is a better fit to the data.\n")
+  cat("Reason: Model 2 Deviance (", deviance_m2, ") < Model 1 Deviance (", deviance_m1)
+}
+```
+
+## Exercise 1.5: Predicting New Data (Out-of-Sample Deviance)
+
+To evaluate which model is better at **predicting** new, unseen data, we will calculate the expected lppd for the new data points using the posterior distributions we already trained, and then calculate and compare the out-of-sample deviance.
+
+```{r}
+# The new data
+y_new <- c(5, 6, 10, 8, 9)
+N_new <- length(y_new)
+
+# Initialize lppd for the new data
+lppd_out_m1 <- 0
+lppd_out_m2 <- 0
+
+# Calculate log predictive densities for the new data
+for (i in 1:N_new) {
+  # LPD for Model 1
+  lpd_i_m1 <- log(mean(dbinom(y_new[i], size = n, prob = post_samples_m1)))
+  lppd_out_m1 <- lppd_out_m1 + lpd_i_m1
+  
+  # LPD for Model 2
+  lpd_i_m2 <- log(mean(dbinom(y_new[i], size = n, prob = post_samples_m2)))
+  lppd_out_m2 <- lppd_out_m2 + lpd_i_m2
+}
+
+# Calculate out-of-sample deviance
+dev_out_m1 <- -2 * lppd_out_m1
+dev_out_m2 <- -2 * lppd_out_m2
+
+cat(" Model 1 Out-of-Sample Deviance:", dev_out_m1, "\n",
+    "Model 2 Out-of-Sample Deviance:", dev_out_m2, "\n")
+
+if (dev_out_m1 < dev_out_m2) {
+  cat("Model 1 is better at predicting the new data.\n")
+} else {
+  cat("Model 2 is better at predicting the new data.\n")
+}
+```
+
+The model with the lower out-of-sample deviance have higher predictive accuracy for unseen data. Comparing the deviance values, the model with the smaller value is the better predictor for these 5 new data points.
+
+## Exercise 1.6: Leave-One-Out Cross-Validation (LOO-CV)
+
+When new data is unavailable, LOO-CV approximates out-of-sample predictive accuracy by systematically leaving out one observation ($y_i$) as a test set and training the model on the remaining $N-1$ observations ($y_{-i}$). 
+
+The overall Expected Log Predictive Density (ELPD) is the sum of the log predictive densities for each held-out point:
+$$\text{ELPD} = \sum_{i=1}^{N} \log \left( \frac{1}{S} \sum_{j=1}^{S} p(y_i | \theta_j) \right)$$
+where $$\theta_j \sim \hat{p}(\theta|y_{-i})$$
+
+
+```{r }
+# Initialize elpd
+elpd_m1 <- 0
+elpd_m2 <- 0
+
+for (i in 1:N) {
+  # Split data into training and test sets
+  ytrain <- y[-i]
+  ytest <- y[i]
+  
+  # Calculate posterior parameters based on training data only
+  # Model 1 Prior: Beta(6, 6)
+  alpha_m1 <- 6 + sum(ytrain)
+  beta_m1 <- 6 + (N - 1) * n - sum(ytrain)
+  sample_theta_m1 <- rbeta(S, alpha_m1, beta_m1)
+  
+  # Model 2 Prior: Beta(20, 60)
+  alpha_m2 <- 20 + sum(ytrain)
+  beta_m2 <- 60 + (N - 1) * n - sum(ytrain)
+  sample_theta_m2 <- rbeta(S, alpha_m2, beta_m2)
+  
+  # Calculate log predictive density for the held-out point
+  lpd_i_m1 <- log(mean(dbinom(ytest, size = n, prob = sample_theta_m1)))
+  lpd_i_m2 <- log(mean(dbinom(ytest, size = n, prob = sample_theta_m2)))
+  
+  # Accumulate overall ELPD
+  elpd_m1 <- elpd_m1 + lpd_i_m1
+  elpd_m2 <- elpd_m2 + lpd_i_m2
+}
+
+cat(" Model 1 ELPD (LOO-CV):", elpd_m1, "\n",
+    "Model 2 ELPD (LOO-CV):", elpd_m2, "\n")
+
+if (elpd_m1 > elpd_m2) {
+  cat("Model 1 has a higher ELPD and is better at predicting out-of-sample data.\n")
+} else {
+  cat("Model 2 has a higher ELPD and is better at predicting out-of-sample data.\n")
+}
+```
+
+In out-of-sample evaluations using ELPD, a higher value indicates a better-performing model. The above calculation shows which prior distribution yields a model less prone to overfitting and more capable of generalizing to unseen data.
+
+# Part 2: Marginal likelihood and prior sensitivity
+
+## Exercise 2.1: Marginal Likelihoods
+
+Calculate the marginal likelihood for $k=2$ successes in $n=10$ trials across the given Beta priors.
+
+```{r marginal_likelihoods}
+# Given marginal likelihood function
+ML_binomial <- function(k, n, a, b){
+  ML <- (factorial(n) / (factorial(k) * factorial(n-k))) * 
+    (factorial(k + a - 1) * factorial(n - k + b - 1) / factorial(n + a + b - 1))
+  ML
+}
+
+# Given parameters
+k <- 2
+n <- 10
+
+# Beta Priors as pairs of (a, b)
+priors <- list(
+  c(0.1, 0.4),
+  c(1, 1),
+  c(2, 6),
+  c(6, 2),
+  c(20, 60),
+  c(60, 20)
+)
+
+# Calculate and display the marginal likelihood for each prior
+for (p in priors) {
+  a <- p[1]
+  b <- p[2]
+  ml <- ML_binomial(k, n, a, b)
+  
+  cat(sprintf("Prior: Beta(%g, %g) \t-> ML: %g\n", a, b, ml))
+}
+```
+
+## Exercise 2.2: Estimate Marginal Likelihood using Monte Carlo Integration
+
+The marginal likelihood is the expected value of the likelihood w.r.t. the prior distribution:
+$$P(y) = \int P(y|\theta)P(\theta)d\theta$$
+Using Monte Carlo Integration, we can approximate this integral by drawing $S$ samples from the prior distribution $\theta^{(s)} \sim P(\theta)$ and averaging the likelihoods.
+$$P(y) \approx \frac{1}{S} \sum_{s=1}^{S} P(y|\theta^{(s)})$$
+
+```{r monte_carlo_integration}
+# Number of samples for Monte Carlo integration
+S <- 100000 
+
+# Monte Carlo Estimated Marginal Likelihoods (k=2, n=10):
+for (p in priors) {
+  a <- p[1]
+  b <- p[2]
+  
+  # Draw samples from the prior distribution
+  theta_samples <- rbeta(S, a, b)
+  
+  # Calculate likelihoods for all samples
+  likelihoods <- dbinom(k, size = n, prob = theta_samples)
+  
+  # Average the likelihoods to get the marginal likelihood
+  ml_estimated <- mean(likelihoods)
+  
+  # Final Results
+  cat(sprintf("Prior: Beta(%g, %g) \t-> Estimated ML: %g\n", a, b, ml_estimated))
+}
+```
+
+### Note on the Provided Marginal Likelihood Formula
+
+The complete formula for the marginal likelihood of a Binomial model with a Beta prior is:
+$$P(y) = \binom{n}{k} \frac{B(k+a, n-k+b)}{B(a,b)}$$
+
+Expanding the Beta functions into factorials reveals the missing term:
+$$P(y) = \left[ \frac{n!}{k!(n-k)!} \frac{(k+a-1)!(n-k+b-1)!}{(n+a+b-1)!} \right] \times \mathbf{\frac{(a+b-1)!}{(a-1)!(b-1)!}}$$
+
+The provided `ML_binomial` function omits the bolded term. Because of this, we will use a corrected function below to accurately calculate the true marginal likelihoods.
+
+---
+
+## Marginal Likelihoods (Corrected)
+
+True marginal likelihood for $k=2$ successes in $n=10$ trials across the given Beta priors using the corrected mathematical formulation.
+
+```{r marginal_likelihoods_corrected}
+# Corrected analytical marginal likelihood function
+ML_binomial_corrected <- function(k, n, a, b){
+  
+  # Using R's built-in combination and beta functions
+  likelihood_part <- choose(n, k)
+  beta_post <- beta(k + a, n - k + b)
+  beta_prior <- beta(a, b)
+  
+  # True Marginal Likelihood
+  ML <- likelihood_part * (beta_post / beta_prior)
+  
+  return(ML)
+}
+
+
+# Calculate and display the corrected marginal likelihood for each prior
+
+for (p in priors) {
+  a <- p[1]
+  b <- p[2]
+  ml <- ML_binomial_corrected(k, n, a, b)
+  
+  cat(sprintf("Prior: Beta(%g, %g) \t-> ML: %g\n", a, b, ml))
+}
+```
+
+Now, the Monte Carlo integration provides a very close numerical approximation to the exact values calculated above in Exercise 2.1 with corrected formula.
